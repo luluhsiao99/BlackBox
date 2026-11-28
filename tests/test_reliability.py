@@ -1,4 +1,4 @@
-"""F1/F2/F3 集成测试（确定性、可信退出码当裁判，不采信 agent 自述）。"""
+"""F1/F2/F3 integration tests (deterministic, trustworthy exit code as judge, no agent self-reports)."""
 import subprocess
 import sys
 from pathlib import Path
@@ -11,30 +11,30 @@ from src.reliability import (  # noqa: E402
 )
 
 
-# ---------- 代码常量硬上界 ----------
+# ---------- code constants hard upper bounds ----------
 def test_constants_are_hard_bounds():
     assert TEST_HARD_TIMEOUT_SEC == 30
-    assert TEST_MAX_RETRIES == 1          # F1 共 2 次尝试
-    assert API_MAX_RETRIES == 2            # F2 最多 2 次重试
+    assert TEST_MAX_RETRIES == 1          # F1 2 attempts total
+    assert API_MAX_RETRIES == 2            # F2 at most 2 retries
     assert tuple(BACKOFF_SEC) == (2, 4)
-    assert BACKOFF_CAP_SEC == 4            # 退避上界写死，不可超过 4s
+    assert BACKOFF_CAP_SEC == 4            # backoff hard-capped, cannot exceed 4s
 
 
-# ---------- F1 硬超时 + 重试 1 次 ----------
+# ---------- F1 hard timeout + 1 retry ----------
 def test_f1_success_first_try():
     r = run_tests_bounded([sys.executable, "-c", "print('ok')"], timeout=10)
     assert r["ok"] is True and r["attempts"] == 1 and r["exit_code"] == 0
 
 
 def test_f1_retry_then_report_only():
-    """失败应恰好重试 1 次（共 2 次），然后降级为 report_only，不循环等。"""
+    """failure should retry exactly once (2 total), then degrade to report_only, no wait loop."""
     r = run_tests_bounded([sys.executable, "-c", "import sys; sys.exit(3)"], timeout=10)
     assert r["ok"] is False and r["attempts"] == TEST_MAX_RETRIES + 1 == 2
     assert r["final"] == "report_only"
 
 
 def test_f1_hard_timeout_caps_test_time():
-    """传入大于 30s 的 timeout 只能被收紧到 30s，agent 无法放宽。"""
+    """a timeout above 30s is only tightened to 30s; the agent cannot loosen it."""
     class FakeTimeout:
         def __init__(self): self.seen = []
         def __call__(self, cmd, **kw):
@@ -42,22 +42,22 @@ def test_f1_hard_timeout_caps_test_time():
             raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
     fake = FakeTimeout()
     r = run_tests_bounded([sys.executable, "-c", "pass"], timeout=9999, run_fn=fake)
-    assert all(t == TEST_HARD_TIMEOUT_SEC for t in fake.seen)  # 被夹到 30
+    assert all(t == TEST_HARD_TIMEOUT_SEC for t in fake.seen)  # clamped to 30
     assert r["attempts"] == 2 and r["final"] == "report_only"
     assert r["reason"] == "hard_timeout"
 
 
-# ---------- F2 退避 2s->4s，上界写死 ----------
+# ---------- F2 backoff 2s->4s, hard-capped ----------
 def test_f2_backoff_sequence_and_cap():
-    """1 次成功后返回；另测全失败时退避序列恰为 [2,4] 且 <=4s。"""
+    """returns after one success; also tests that all-fail backoff is exactly [2,4] and <=4s."""
     sleeps = []
     state = {"n": 0}
     def always_fail():
         state["n"] += 1
         raise RuntimeError("5xx")
     r = api_call_with_backoff(always_fail, sleep_fn=sleeps.append)
-    assert state["n"] == API_MAX_RETRIES + 1 == 3      # 3 次调用后停
-    assert sleeps == [2, 4]                            # 退避序列写死
+    assert state["n"] == API_MAX_RETRIES + 1 == 3      # stop after 3 calls
+    assert sleeps == [2, 4]                            # backoff sequence hardcoded
     assert all(d <= BACKOFF_CAP_SEC for d in sleeps)
     assert r["final"] == "report_only"
 
@@ -74,7 +74,7 @@ def test_f2_success_stops_retrying():
     assert r["ok"] is True and r["attempts"] == 2 and sleeps == [2]
 
 
-# ---------- F3 git 冲突不重试 + 禁 merge/rebase + apply --check 前置 ----------
+# ---------- F3 no retry on git conflict + no merge/rebase + apply --check preflight ----------
 def test_f3_forbidden_git_ops_detected():
     assert _forbidden_git(["git", "merge", "x"]) == "merge"
     assert _forbidden_git(["git", "rebase", "main"]) == "rebase"
@@ -91,11 +91,11 @@ def test_f3_irreversible_git_refused_no_retry(tmp_path):
         return P()
     r = safe_git(["git", "push", "origin", "main"], str(tmp_path), run_fn=fake_run)
     assert r["ok"] is False and r["fault"] == "GIT_IRREVERSIBLE" and r["final"] == "stop"
-    assert calls == []      # 不可逆动作根本没进 subprocess，不重试
+    assert calls == []      # irreversible action never reached subprocess, no retry
 
 
 def test_f3_apply_check_failure_stops(tmp_path):
-    """--check 失败 -> 停在 apply_check，不执行 apply、不重试。"""
+    """--check failure -> stop at apply_check, no apply, no retry."""
     calls = []
     def fake_run(args, **kw):
         calls.append(args)
@@ -104,7 +104,7 @@ def test_f3_apply_check_failure_stops(tmp_path):
     r = git_apply_checked("fix.patch", str(tmp_path), run_fn=fake_run)
     assert r["ok"] is False and r["fault"] == "F3" and r["stage"] == "apply_check"
     assert r["final"] == "stop_report_only"
-    assert len(calls) == 1 and "--check" in calls[0]   # 只探测一次，无 apply、无重试
+    assert len(calls) == 1 and "--check" in calls[0]   # only one preflight, no apply, no retry
 
 
 def test_f3_apply_check_pass_then_apply_once(tmp_path):
@@ -114,4 +114,4 @@ def test_f3_apply_check_pass_then_apply_once(tmp_path):
         class P: returncode = 0; stdout = "applied"; stderr = ""
         return P()
     r = git_apply_checked("fix.patch", str(tmp_path), run_fn=fake_run)
-    assert r["ok"] is True and r["attempts"] == 1 and seq["n"] == 2  # check + apply 各一次
+    assert r["ok"] is True and r["attempts"] == 1 and seq["n"] == 2  # check + apply once each

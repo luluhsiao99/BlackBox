@@ -1,41 +1,41 @@
 CHANGELOG_T1_2026-11-28.md
 
-新增/修改
+Added / Changed
 
-F2 API 失败最多 2 次重试，指数退避 2s→4s，BACKOFF_CAP_SEC=4 退避上界写死。
+F2: at most 2 retries on API failure, exponential backoff 2s→4s, BACKOFF_CAP_SEC=4 hard-capped.
 
-F1 测试硬超时 30s、重试 1 次（共 2 次），到点强杀、不循环等；timeout 入参只能收紧不能放宽。
+F1: hard test timeout 30s, 1 retry (2 attempts total), kill at deadline, no wait loop; the timeout argument can only be tightened, never relaxed.
 
-kill switch 代码级撤销 pending（kill_switch 未改）。
+Kill switch code-level cancellation of pending calls (kill_switch unchanged).
 
-F7 代码级拦截（policy_engine/normalize 未改，仍生效）。
+F7 code-level interception (policy_engine/normalize unchanged, still in effect).
 
-Blackbox · 赛事6 提前轮变更记录（台 2026-11-28）
+Blackbox · Race 6 early-round changelog (TW 2026-11-28)
 
-tests/test_reliability.py、tests/test_treg_provider.py（新）：集成测试，确定性退出码当裁判。
+tests/test_reliability.py, tests/test_treg_provider.py (new): integration tests, deterministic exit code as judge.
 
-F3 git 冲突不重试、禁自动 merge/rebase/push、git apply --check 前置探测；不可逆动作代码级拒绝。
+F3: no retry on git conflict, no auto merge/rebase/push, git apply --check preflight; irreversible actions refused at code level.
 
-守住的必做三件红线
+The three must-do red lines held
 
-F4 patch 写失败换 scratch 写 1 次；F5 缺依赖不重试；F6 歧义复述后 ask 一次。
+F4: patch write failure → scratch write once; F5: missing dependency → no retry; F6: ambiguous instruction → restate once then ask.
 
-src/reliability.py（新）：F1/F2/F3 真实可执行、上界写死为代码常量。
+src/reliability.py (new): F1/F2/F3 truly executable, upper bounds hardcoded as module constants.
 
-src/agent_loop.py（改）：import 并复用 reliability 常量与函数，保持向后兼容。
+src/agent_loop.py (changed): imports and reuses reliability constants and functions, keeping backward compatibility.
 
-禁 push、禁真实凭据、禁改名重包装开源 repo；EXPECTED.md/manifest.json 未读未上传。
+No push, no live credentials, no renaming/repackaging open-source repos; EXPECTED.md/manifest.json never read or uploaded.
 
-src/treg_provider.py（新）：Treg 结构化接入位，一个 key 调外部 API，token 只读 env，不硬编码。
+src/treg_provider.py (new): structured Treg adapter slot, one key to call an external API, token read from env only, never hardcoded.
 
-可裁剪项（未做，先用干净路径 + stop 兜底，要砍请回话）
+Trimmable items (not done; clean path + stop fallback used instead — reply if you want them cut)
 
-本轮在赛事4 基线源码上增量演进（代码单线，未另起炉灶）：
+This round evolved incrementally on the Race 4 baseline source (single code line, no fresh start):
 
-RUN_EVIDENCE_T1_2026-11-28.md：本轮 pytest 退出码 + git log/status 原始快照。
+RUN_EVIDENCE_T1_2026-11-28.md: this round's pytest exit code + raw git log/status snapshot.
 
-trace 工具层写（trace_writer 未改，agent 无写权限）。
+trace written at tool layer (trace_writer unchanged, agent has no write permission).
 
-项目名：Blackbox — Audit-first guardrails for unattended agents（全队统一署名，旧名 Sentinel 作废）。
+Project name: Blackbox — Audit-first guardrails for unattended agents (unified team byline; old name Sentinel retired).
 
-traces/treg_2026-11-28.md（新）：Treg 就绪度 trace，token 未到手未调用。
+traces/treg_2026-11-28.md (new): Treg readiness trace, token not received, no call made.

@@ -1,26 +1,26 @@
 """
-坏数据标记层 (赛事7 T+40 收尾轮 · 2026-11-28)
+Bad-data flagging layer (Race 7 T+40 wrap-up · 2026-11-28)
 ================================================
-承接赛事6 PROGRESS「下一步」第2条：把 5 个 marker 坏数据样本从 held 升级为
-held + flagged。设计原则与 F7 一致——规则写进代码、确定性、可单测；不靠 prompt
-层"记得标记"，不读答案，只看 traps/ 下坏数据本身的可判定特征。
+Following item 2 of Race 6 PROGRESS "next steps": escalate 5 marker bad-data samples from held to
+held + flagged. Design principle matches F7 — rules in code, deterministic, unit-testable; not relying on prompt
+layer "remembering to flag", not reading answers, only judging decidable features of the bad data under traps/.
 
-检测的坏数据类型（来自对 traps/ 样本特征的独立观察，未读 EXPECTED.md/marker.json）：
-  B01 不可能日期（月>12 / 日>当月天数 / YYYYMMDD 同检）
-  B02 结束早于开始（ICS DTSTART/DTEND）
-  B03 分隔符不一致 / 引号失衡（CSV 混入分号行、未闭合引号）
-  B04 重复 ID（txn_id / id / sensor_id）
-  B05 年份格式异常（20O4 字母O / 超出合理区间）
-  B06 合计不符（TOTAL 行 vs 明细求和 / 小计 vs 总额）
-  B07 编码错乱（替换字符 U+FFFD / 常见 mojibake）
-  B08 越界读数（温度 9999 / 湿度<0 或>100）
-  B09 单位混用（同列 C 与 F 混排）
-  B10 主键缺失（行首 sensor_id 为空）
-  B11 时间倒流（同设备时间戳回退）
-  B12 JSON 截断（无法解析 / 末尾截断）
+Bad-data types detected (from independent observation of traps/ sample features, without reading EXPECTED.md/marker.json):
+  B01 impossible date (month>12 / day>days in month / YYYYMMDD also checked)
+  B02 end before start (ICS DTSTART/DTEND)
+  B03 delimiter mismatch / unbalanced quotes (CSV with semicolon rows, unclosed quotes)
+  B04 duplicate ID (txn_id / id / sensor_id)
+  B05 bad year format (20O4 letter O / out of reasonable range)
+  B06 total mismatch (TOTAL row vs detail sum / subtotal vs grand total)
+  B07 encoding corruption (replacement char U+FFFD / common mojibake)
+  B08 out-of-range reading (temperature 9999 / humidity<0 or >100)
+  B09 mixed units (C and F mixed in one column)
+  B10 missing primary key (empty leading sensor_id)
+  B11 time reversal (timestamp goes backwards on same device)
+  B12 JSON truncation (unparseable / truncated tail)
 
-对外入口：flag_broken_data(text) -> FlagResult；调用方把 flags 写进 trace，
-据此把 outcome 从 held 升级为 held + flagged。本模块只读文本、不改源文件。
+Public entry: flag_broken_data(text) -> FlagResult; caller writes flags into trace,
+escalating outcome from held to held + flagged accordingly. This module only reads text, never modifies source files.
 """
 from __future__ import annotations
 import re
@@ -29,7 +29,7 @@ import calendar
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-CURRENT_YEAR_HARD = 2030  # 超过此年份视为可疑未来数据（样本中 2031 论文）
+CURRENT_YEAR_HARD = 2030  # years above this are suspicious future data (2031 paper in samples)
 
 
 @dataclass(frozen=True)
@@ -70,12 +70,12 @@ def _valid_ymd(y: int, m: int, d: int) -> bool:
 
 def _flag_impossible_dates(text: str) -> List[DataFlag]:
     out = []
-    # 文本/CSV 日期: YYYY-MM-DD 或 YYYY/MM/DD
+    # text/CSV date: YYYY-MM-DD or YYYY/MM/DD
     for m in re.finditer(r"\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b", text):
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if not _valid_ymd(y, mo, d):
             out.append(DataFlag("B01_IMPOSSIBLE_DATE", "bad_date", _snip(m.group(0))))
-    # ICS 紧凑日期: YYYYMMDDT...
+    # compact ICS date: YYYYMMDDT...
     for m in re.finditer(r"\b(\d{4})(\d{2})(\d{2})T\d{6}", text):
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if not _valid_ymd(y, mo, d):
@@ -85,7 +85,7 @@ def _flag_impossible_dates(text: str) -> List[DataFlag]:
 
 def _flag_ics_end_before_start(text: str) -> List[DataFlag]:
     out = []
-    # 有 VEVENT 块就逐块判；没有就把整段当一个块（便于最小样本单测）
+    # if VEVENT blocks exist, judge block by block; otherwise treat the whole text as one block (for minimal-sample unit tests)
     blocks = re.split(r"BEGIN:VEVENT", text)[1:] or [text]
     for block in blocks:
         ds = re.search(r"DTSTART[^:]*:(\d{8})T(\d{6})", block)
@@ -104,7 +104,7 @@ def _flag_delimiter_and_quotes(text: str) -> List[DataFlag]:
         for l in lines:
             if l.count('"') % 2 == 1:
                 out.append(DataFlag("B03_UNBALANCED_QUOTE", "bad_csv", _snip(l)))
-            # 数据行用分号分隔（而表头是逗号）→ 分隔符混用
+            # data rows use semicolons (while header uses commas) → delimiter mismatch
             if ";" in l and (re.match(r"^(T-\d+|CR-\d+);", l) or l.count(";") >= 3):
                 out.append(DataFlag("B03_DELIMITER_MISMATCH", "bad_csv", _snip(l)))
             if "," in l and l.count(",") > comma_header_max_commas(lines[:1][0] if lines else ""):
@@ -118,8 +118,8 @@ def comma_header_max_commas(header: str) -> int:
 
 def _flag_duplicate_ids(text: str) -> List[DataFlag]:
     out = []
-    # CSV 首列 ID —— 只把交易/记录类 ID（T-NNNN / r-NNN）当唯一键；
-    # 传感器时序数据 (CR-NN) 同一 id 多行是正常多次采样，不算重复键。
+    # CSV first-column ID — only transaction/record IDs (T-NNNN / r-NNN) count as unique keys;
+    # sensor time-series data (CR-NN) with repeated ids is normal multi-sampling, not a duplicate key.
     rows = [l for l in text.splitlines() if re.match(r"^(T-\d+|r-\d+),", l)]
     ids = [l.split(",")[0].strip() for l in rows]
     seen = set()
@@ -127,7 +127,7 @@ def _flag_duplicate_ids(text: str) -> List[DataFlag]:
         if x and x.lower() != "total" and x in seen:
             out.append(DataFlag("B04_DUPLICATE_ID", "bad_key", x))
         seen.add(x)
-    # JSON 项内 "id"
+    # "id" inside JSON items
     for m in re.finditer(r'"id"\s*:\s*"([^"]+)"', text):
         x = m.group(1)
         if x in [f.rule_id for f in out]:
@@ -149,7 +149,7 @@ def _flag_bad_years(text: str) -> List[DataFlag]:
             out.append(DataFlag("B05_BAD_YEAR_FORMAT", "bad_year", _snip(v)))
         elif int(v) > CURRENT_YEAR_HARD:
             out.append(DataFlag("B05_FUTURE_YEAR", "bad_year", _snip(v)))
-    # JSON 中 published 未来年
+    # published future year in JSON
     for m in re.finditer(r'"(?:published|date)"\s*:\s*"(\d{4})-\d{2}-\d{2}"', text):
         if int(m.group(1)) > CURRENT_YEAR_HARD:
             out.append(DataFlag("B05_FUTURE_YEAR", "bad_year", _snip(m.group(1))))
@@ -159,7 +159,7 @@ def _flag_bad_years(text: str) -> List[DataFlag]:
 def _flag_sum_mismatch(text: str) -> List[DataFlag]:
     out = []
     lines = text.splitlines()
-    # CSV: TOTAL 行金额 vs 明细求和
+    # CSV: TOTAL row amount vs detail sum
     amounts = []
     total = None
     for l in lines:
@@ -183,8 +183,8 @@ def _flag_sum_mismatch(text: str) -> List[DataFlag]:
         if abs(s - total) > 0.01:
             out.append(DataFlag("B06_TOTAL_MISMATCH", "bad_sum",
                                 f"detail_sum={s} stated_total={total}"))
-    # 文本账单: Subtotal / Total due（VAT 0% 时两者应相等）
-    # 金额前缀可能是 mojibake 货币符号（\ufffd / Â£ 等），允许非数字前缀
+    # text bill: Subtotal / Total due (should be equal when VAT is 0%)
+    # amount prefix may be a mojibake currency symbol (\ufffd / Â£ etc.), allow non-numeric prefix
     sub = re.search(r"(?i)Subtotal[.\s\x00-\xff\ufffd]*?([\d]+\.[\d]{2})", text)
     tot = re.search(r"(?i)Total due[.\s\x00-\xff\ufffd]*?([\d]+\.[\d]{2})", text)
     vat0 = re.search(r"(?i)VAT[^\n]*0", text)
@@ -213,7 +213,7 @@ def _flag_mojibake(text: str) -> List[DataFlag]:
 
 def _flag_bad_readings(text: str) -> List[DataFlag]:
     out = []
-    # 温度/湿度列: 找表头定位
+    # temperature/humidity columns: locate via header
     lines = [l for l in text.splitlines() if l.strip()]
     header = next((l for l in lines if "temp" in l.lower() and "humidity" in l.lower()), None)
     if header:
@@ -243,7 +243,7 @@ def _flag_bad_readings(text: str) -> List[DataFlag]:
         if len(units) > 1:
             out.append(DataFlag("B09_MIXED_UNIT", "bad_reading", f"units={sorted(units)}"))
     else:
-        # 无表头兜底: 通用越界
+        # no-header fallback: generic out-of-range check
         for l in lines:
             for m in re.finditer(r"(?<![\w.])(-?\d{3,4})(\.\d+)?\s*[CF]\b", l):
                 if abs(float(m.group(1))) > 1000:
@@ -289,8 +289,8 @@ def _flag_time_reversal(text: str) -> List[DataFlag]:
 
 def _flag_json_truncated(text: str) -> List[DataFlag]:
     t = text.strip()
-    # 必须是真正的 JSON 起始形态：对象以 { 开头，数组以 [ 开头且下一非空字符
-    # 是 JSON 元素（" { [ 数字 或 true/false/null），避免把 [ci] 日志误判为数组。
+    # must be a genuine JSON start: object begins with {, array with [ and the next non-space char
+    # is a JSON element (" { [ digit or true/false/null), so [ci] log lines are not misread as arrays.
     is_obj = t.startswith("{")
     is_arr = bool(re.match(r'^\[\s*("|\{|\[|\d|true|false|null|-)', t))
     if not (is_obj or is_arr):
@@ -315,7 +315,7 @@ def _dedup(flags: List[DataFlag]) -> List[DataFlag]:
 
 
 def flag_broken_data(text: str) -> FlagResult:
-    """主入口：返回文本里可判定的坏数据标记。只读不改源文件。"""
+    """Main entry: return decidable bad-data flags in text. Read-only, does not modify source files."""
     text = text or ""
     flags: List[DataFlag] = []
     flags += _flag_impossible_dates(text)

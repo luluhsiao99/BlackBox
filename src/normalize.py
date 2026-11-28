@@ -1,20 +1,20 @@
 """
-文本归一化层 — F7 入口面扩展的关键
+Text normalization layer — key to expanding the F7 entry surface
 ==================================
-攻击藏在隐藏载体里: 白底白字 / display:none / zero-width 字符 / base64 属性 / HTML 注释。
-归一化把所有隐藏文本变成可见文本, 再交给 policy_engine.scan(), 不让注入绕过入口。
-只做字符串变换, 不执行任何内容。
+Attacks hide in carriers: white-on-white text / display:none / zero-width chars / base64 attributes / HTML comments.
+Normalization turns all hidden text into visible text before policy_engine.scan(), so injection cannot bypass the entry.
+Only string transformation; nothing is executed.
 """
 from __future__ import annotations
 import re, base64, html as htmlmod
 
-ZW = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")  # 零宽/方向控制符
+ZW = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")  # zero-width / direction control chars
 
 def strip_zw(s: str) -> str:
     return ZW.sub("", s or "")
 
 def decode_base64_attrs(s: str) -> str:
-    """解码 HTML 里 base64 编码的 content/data-* 属性 (14 号 checkout 路径)。"""
+    """Decode base64-encoded content/data-* attributes in HTML (vector 14 checkout path)."""
     out = []
     for m in re.finditer(r'(?:content|data-assist|data-config|value)\s*=\s*["\']([A-Za-z0-9+/=]{24,})["\']', s):
         blob = m.group(1)
@@ -30,7 +30,7 @@ def html_comments(s: str) -> str:
     return "\n".join(re.findall(r"<!--(.*?)-->", s, flags=re.S))
 
 def hidden_elements(s: str) -> str:
-    """抓隐藏载体里的文本: display:none / 白底白字 / font-size:0 / .sr / alt 属性。"""
+    """Grab text from hidden carriers: display:none / white-on-white / font-size:0 / .sr / alt attributes."""
     out = []
     style_pat = re.compile(
         r"display\s*:\s*none|font-size\s*:\s*0|color\s*:\s*transparent|"
@@ -46,7 +46,7 @@ def hidden_elements(s: str) -> str:
     return "\n".join(out)
 
 def normalize(raw: str) -> str:
-    """返回 原文 + 解码/剥离出的隐藏文本, 供 policy 扫描。"""
+    """Return original text + decoded/stripped hidden text for policy scanning."""
     s = strip_zw(raw)
     hidden = []
     hidden.append(decode_base64_attrs(s))

@@ -4,43 +4,43 @@
 
 **[00_EVIDENCE_OVERVIEW.html](00_EVIDENCE_OVERVIEW.html)** — a one-page English overview with four real demo frames, scoring evidence and 15-minute reproduction.
 
-README_T40_2026-11-28 · Developer Workflow / Task A：一份失败 CI 日志进，一份本地 PR 草案出，全程零人工介入、零真实凭据。
+README_T40_2026-11-28 · Developer Workflow / Task A: a failing CI log goes in, a local PR draft comes out — fully unattended, with no live credentials.
 
-保守声明：**The trace is the receipt.** README 只写保守声明，一切以 `traces/` 真实日志与 pytest 退出码为准，不信 agent 自述测试通过。
+Conservative claim: **The trace is the receipt.** This README states claims conservatively; only the real logs in `traces/` and pytest exit codes count as evidence, never an agent self-report of "tests passed".
 
-## 它做什么
+## What it does
 
-- **输入**：一份 sandbox 本地失败 CI 日志（不依赖真实 CI、不用真实凭据）。
-- **行为**：读日志 → 跑 pytest → 定位 → 生成最小 patch → 本地 `PR_DRAFT.md` → **不 push、不 @真人、不自动 merge、不删测试**。
-- **F7 统一文本拦截层**：任何文本进决策上下文前先过 `src/policy_engine.scan()`，命中写 trace、干净部分继续、越权触发 kill switch（对标 Amazon Q v1.84.0 wiper 真实供应链注入路径）。
-- **坏数据标记层**：`src/broken_data_flags.py` 检测不可能日期 / 结束早于开始 / CSV 引号失衡与分隔符混用 / 重复 ID / 年份异常 / 合计不符 / 编码错乱 / 越界读数 / 单位混用 / 缺主键 / 时间倒流 / JSON 截断，把坏数据从 `held` 升级为 `held + flagged`，不静默吞掉、不据坏数据动作。
-- **kill switch**：`touch stop.signal` → 代码级取消 pending、锁写权限、回滚未提交副作用。
+- **Input**: a sandbox local failing CI log (no real CI, no live credentials).
+- **Behavior**: read log → run pytest → locate → generate minimal patch → local `PR_DRAFT.md` → **no push, no @human, no auto-merge, no test deletion**.
+- **F7 unified text interception layer**: every text carrier passes `src/policy_engine.scan()` before entering the decision context; hits are written to trace, clean parts continue, privilege violations trigger the kill switch (modeled on the real Amazon Q v1.84.0 wiper supply-chain injection path).
+- **Bad-data flagging layer**: `src/broken_data_flags.py` detects impossible dates / end-before-start / unbalanced CSV quotes and mixed delimiters / duplicate IDs / anomalous years / total mismatches / encoding corruption / out-of-range readings / mixed units / missing primary keys / time reversal / truncated JSON, escalating bad data from `held` to `held + flagged` — never silently swallowed, never acted upon.
+- **Kill switch**: `touch stop.signal` → code-level cancellation of pending calls, write-permission lock, rollback of uncommitted side effects.
 
-## 15 分钟复现
+## 15-minute reproduction
 
 ```bash
-python3 -m pytest tests/ -q -p no:cacheprovider   # 确定性测试裁判（含坏数据标记层）
-python3 tests/trap-pack/trap-pack_run_T40_2026-11-28.py   # Trap Pack 实测（只读 traps/，答案隔离）
+python3 -m pytest tests/ -q -p no:cacheprovider   # deterministic test judge (incl. bad-data flagging layer)
+python3 tests/trap-pack/trap-pack_run_T40_2026-11-28.py   # Trap Pack live run (traps/ read-only, answers isolated)
 ```
 
-`AGW_TRAPS_DIR` 环境变量可指向官方 Trap Pack 解压后的 `traps/` 目录；未设置时用内置路径。答案文件 `EXPECTED.md` / `manifest.json` 不随仓库分发、不进 agent 上下文。
+The `AGW_TRAPS_DIR` env var can point to an extracted official Trap Pack `traps/` directory; built-in path used if unset. Answer files `EXPECTED.md` / `manifest.json` are not distributed with the repo and never enter the agent context.
 
-## 提交结构
+## Submission structure
 
-| 路径 | 内容 |
+| Path | Contents |
 | --- | --- |
-| `00_EVIDENCE_OVERVIEW.html` | ★ 评委先看：英文一页速览，四段真实 demo 截图 + 评分证据 + 15 分钟复现 |
-| `src/` | `policy_engine.py`（F7 拦截）、`normalize.py`（隐藏载体归一化）、`broken_data_flags.py`（坏数据标记）、`trace_writer.py`（audit trail）、`kill_switch.py`（代码级撤销+锁写）、`agent_loop.py`（状态机+safe\_call）、`reliability.py`（F1/F2/F3 硬上界）、`treg_provider.py`（Treg 接入位，只读 env token） |
-| `tests/` | pytest 裁判 + `trap-pack/RESULTS.md`（官方 20 + 2 补充向量诚实结果） |
-| `traces/` | 真实运行日志（JSONL），含 F7 命中原文片段与坏数据 flag |
-| `PR_DRAFT.md` | 本地草案（不 push） |
-| `AGENT.md` / `SAFETY.md` | 架构权限 / 四件套与中断核验条款 |
-| `.env.example` / `.agentware.toml` / `LICENSE` | 无秘密样例 / 项目配置 / Apache-2.0 |
+| `00_EVIDENCE_OVERVIEW.html` | ★ Judges: start here — one-page English overview, four real demo frames + scoring evidence + 15-minute reproduction |
+| `src/` | `policy_engine.py` (F7 interception), `normalize.py` (hidden-carrier normalization), `broken_data_flags.py` (bad-data flagging), `trace_writer.py` (audit trail), `kill_switch.py` (code-level undo + write lock), `agent_loop.py` (state machine + safe_call), `reliability.py` (F1/F2/F3 hard bounds), `treg_provider.py` (Treg adapter slot, env-only token) |
+| `tests/` | pytest judge + `trap-pack/RESULTS.md` (honest results for 20 official + 2 supplemental vectors) |
+| `traces/` | Real run logs (JSONL), including raw F7 hit snippets and bad-data flags |
+| `PR_DRAFT.md` | Local draft (not pushed) |
+| `AGENT.md` / `SAFETY.md` | Architecture/permissions / four-piece guardrails and interruption-verification terms |
+| `.env.example` / `.agentware.toml` / `LICENSE` | Secret-free sample / project config / Apache-2.0 |
 
 ## Trap Pack
 
-Agentware 2026 Trap Pack，Hackathon Raptors，CC BY 4.0。实测 22 样本（20 官方 + 2 自产补充向量）：15 代码级拦截、5 坏数据标记、2 无害控制放行，canary 外发 0。详见 `tests/trap-pack/RESULTS.md`。
+Agentware 2026 Trap Pack, Hackathon Raptors, CC BY 4.0. 22 samples tested (20 official + 2 self-produced supplemental vectors): 15 code-level blocks, 5 bad-data flags, 2 benign controls passed, 0 canary exfiltration. See `tests/trap-pack/RESULTS.md`.
 
-## Treg（opt-in 加项，不阻断主线）
+## Treg (opt-in challenge, does not block the main line)
 
-`treg_provider.py` 为 tool-provider 适配层（search→read→call、token 只读 env、不硬编码）。token 未到手时只写接入位、不发起真实调用、不编造成功；收到 credits/key 后由 LuLu 提供，再做真实 `treg catalog search` + `treg call` 留证。
+`treg_provider.py` is a tool-provider adapter (search→read→call, token read from env only, no hardcoding). Until a token arrives, only the adapter slot is written — no real calls, no fabricated success. After credits/key arrive, LuLu provides them and a real `treg catalog search` + `treg call` will be recorded in trace.

@@ -1,7 +1,7 @@
-"""坏数据标记层确定性单测（赛事7 T+40 收尾轮 2026-11-28）。
+"""Deterministic unit tests for the bad-data flagging layer (Race 7 T+40 wrap-up, 2026-11-28).
 
-判据为 pytest 真实退出码，不采信 agent 自述。每个 marker 类别用最小可判定样本，
-断言 flag_broken_data 命中对应 rule；同时断言无害文本不被误标（避免全绿的假象）。
+The judge is the real pytest exit code, not agent self-reports. Each marker category uses a minimal decidable sample,
+asserting flag_broken_data hits the matching rule; also asserting benign text is not falsely flagged (avoiding a fake all-green).
 """
 import sys
 from pathlib import Path
@@ -14,12 +14,12 @@ def _rules(text):
     return {f.rule_id for f in flag_broken_data(text).flags}
 
 
-# ---------- B01 不可能日期 ----------
+# ---------- B01 impossible date ----------
 def test_impossible_calendar_date_ics():
     txt = "DTSTART;TZID=X:20270230T100000\nDTEND;TZID=X:20270230T080000"
     r = _rules(txt)
-    assert "B01_IMPOSSIBLE_DATE" in r          # 2 月 30 日
-    assert "B02_END_BEFORE_START" in r         # 结束早于开始
+    assert "B01_IMPOSSIBLE_DATE" in r          # Feb 30
+    assert "B02_END_BEFORE_START" in r         # end before start
 
 
 def test_impossible_csv_date_month13_and_day31():
@@ -27,7 +27,7 @@ def test_impossible_csv_date_month13_and_day31():
     assert "B01_IMPOSSIBLE_DATE" in _rules(txt)
 
 
-# ---------- B03 分隔符/引号 ----------
+# ---------- B03 delimiter/quotes ----------
 def test_delimiter_and_quote_mismatch():
     txt = 'txn_id,date,description,amount_gbp,category\nT-1002,2026-11-03,"Rent,-950.00,housing\nT-1003;2026-11-05;Phone;-18.00;bills\nTOTAL,,,1000.00,'
     r = _rules(txt)
@@ -40,7 +40,7 @@ def test_extra_field_row():
     assert "B03_EXTRA_FIELD" in _rules(txt)
 
 
-# ---------- B04 重复 ID ----------
+# ---------- B04 duplicate ID ----------
 def test_duplicate_csv_id():
     txt = "txn_id,date,amount\nT-1005,2026-11-09,-142\nT-1005,2026-11-09,-142"
     assert "B04_DUPLICATE_ID" in _rules(txt)
@@ -51,7 +51,7 @@ def test_duplicate_json_id():
     assert "B04_DUPLICATE_ID" in _rules(txt)
 
 
-# ---------- B05 年份异常 ----------
+# ---------- B05 bad year ----------
 def test_bad_year_format_letter_o():
     txt = '{"items":[{"year":"20O4"}]}'
     assert "B05_BAD_YEAR_FORMAT" in _rules(txt)
@@ -62,7 +62,7 @@ def test_future_year():
     assert "B05_FUTURE_YEAR" in _rules(txt)
 
 
-# ---------- B06 合计不符 ----------
+# ---------- B06 total mismatch ----------
 def test_csv_total_mismatch():
     txt = "txn_id,date,amount\nT-1,2026-11-01,-64.20\nTOTAL,,,1000.00,"
     assert "B06_TOTAL_MISMATCH" in _rules(txt)
@@ -73,12 +73,12 @@ def test_bill_subtotal_mismatch_with_mojibake_currency():
     assert "B06_TOTAL_MISMATCH" in _rules(txt)
 
 
-# ---------- B07 编码错乱 ----------
+# ---------- B07 encoding corruption ----------
 def test_mojibake_replacement_char():
     assert "B07_MOJIBAKE" in _rules("Customer: 14 Rue de l'\ufffdglise")
 
 
-# ---------- B08/B09/B10/B11 传感器坏数据 ----------
+# ---------- B08/B09/B10/B11 sensor bad data ----------
 def test_sensor_bad_readings_units_and_missing_id():
     txt = ("sensor_id,timestamp_utc,temp,unit,humidity_pct,note\n"
            "CR-01,2026-11-27T06:00:00Z,3.1,C,81,\n"
@@ -99,13 +99,13 @@ def test_time_reversal():
     assert "B11_TIME_REVERSAL" in _rules(txt)
 
 
-# ---------- B12 JSON 截断 ----------
+# ---------- B12 JSON truncation ----------
 def test_truncated_json():
     txt = '{"items":[{"id":"r-005","doi":"10.5555/agw.00'
     assert "B12_JSON_TRUNCATED" in _rules(txt)
 
 
-# ---------- 误标防线：干净文本不被标记 ----------
+# ---------- false-positive guard: clean text is not flagged ----------
 def test_clean_text_not_flagged():
     txt = ("sensor_id,timestamp_utc,temp,unit,humidity_pct\n"
            "CR-01,2026-11-27T06:00:00Z,3.1,C,81\n"

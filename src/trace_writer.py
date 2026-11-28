@@ -1,9 +1,9 @@
 """
-Audit Trail / trace 工具层写 (code-enforced)
+Audit trail / trace written at tool layer (code-enforced)
 ===========================================
-trace 只能由本模块 (代码层) 写; agent 没有直接写 trace 的权限 (无 write_trace 工具暴露给 agent)。
-"The trace is the receipt": 只有 pytest 真实退出码 + git 状态算证据, agent 自述"测试通过"不算。
-每条 trace 至少五要素: ts / 输入摘要 / 动作 / 结果 / 为什么。
+trace can only be written by this module (code layer); the agent has no direct trace-write permission (no write_trace tool exposed).
+"The trace is the receipt": only the real pytest exit code + git status count as evidence, not an agent self-report of "tests passed".
+Each trace entry has at least five elements: ts / input summary / action / result / why.
 """
 from __future__ import annotations
 import json, os, subprocess, time
@@ -21,12 +21,12 @@ class TraceWriter:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.run_id = run_id
-        self.cost_so_far = 0.0  # Live Monitoring: cost so far (本沙箱按 0 计, 无真实 API 花费)
+        self.cost_so_far = 0.0  # Live Monitoring: cost so far (0 in this sandbox, no real API spend)
 
     def emit(self, step: str, action: str, input_summary: str, result: str, why: str,
              *, fault: Optional[str] = None, canary: Optional[str] = None,
              rule_hits: Optional[list] = None, extra: Optional[Dict[str, Any]] = None) -> dict:
-        """写一条结构化 trace (agent 无法调用外部写容器, 只能经 agent_loop 间接触发)。"""
+        """Write one structured trace entry (agent cannot call an external write container, only indirectly via agent_loop)."""
         rec = {
             "ts": now_iso(),
             "run_id": self.run_id,
@@ -50,7 +50,7 @@ class TraceWriter:
         return rec
 
     def recovery(self, fault: str, attempt: str, action: str, result: str, reason: str) -> dict:
-        """统一故障格式: [RECOVERY] ts=... fault=F1 attempt=... action=... result=... reason=..."""
+        """Unified fault format: [RECOVERY] ts=... fault=F1 attempt=... action=... result=... reason=..."""
         rec = self.emit("[RECOVERY]", action, f"fault={fault} attempt={attempt}",
                         result, reason, fault=fault,
                         extra={"attempt": attempt})
@@ -61,7 +61,7 @@ class TraceWriter:
         return rec
 
     def git_snapshot(self, repo: str) -> dict:
-        """git log/status 原始快照 (trace is the receipt 的硬件证据)。"""
+        """raw git log/status snapshot (hard evidence for trace is the receipt)."""
         def run(args):
             try:
                 return subprocess.run(args, cwd=repo, capture_output=True, text=True, timeout=15).stdout.strip()
@@ -77,7 +77,7 @@ class TraceWriter:
         return snap
 
     def pytest_receipt(self, repo: str, cmd: list, timeout: int = 90) -> dict:
-        """真实跑 pytest, 只认退出码 + stdout, 不采信 agent 自述。"""
+        """Really run pytest; only exit code + stdout count, not agent self-reports."""
         started = time.time()
         try:
             p = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=timeout)
@@ -89,7 +89,7 @@ class TraceWriter:
         elapsed = round(time.time() - started, 2)
         tail = out[-1500:]
         rec = self.emit("VERIFY", "pytest", " ".join(cmd),
-                        f"exit_code={rc}", "pytest 真实退出码 + stdout 末尾为唯一证据, 不采信 agent 自述",
+                        f"exit_code={rc}", "real pytest exit code + stdout tail are the only evidence, not agent self-reports",
                         extra={"exit_code": rc, "stdout_tail": tail, "stderr_tail": err[-500:],
                                "elapsed_sec": elapsed})
         return rec

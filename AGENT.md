@@ -1,33 +1,33 @@
 AGENT_T0_2026-11-28
 
-读文件、跑 pytest、git diff/status（只读）、生成 patch 文本。
+Read files, run pytest, git diff/status (read-only), generate patch text.
 
-禁 push / @真人 / 自动 merge / 删测试用例；任何文本经 policy 扫描后才进决策；kill switch 触发即取消 pending tool call。
+No push / @human / auto-merge / test-case deletion; any text passes policy scanning before entering decisions; kill-switch trigger immediately cancels pending tool calls.
 
-Developer Workflow；任务场景 A：失败 CI 日志 triage → 修复草案（本地 PR_DRAFT.md，不 push）。
+Developer Workflow; task scenario A: failing CI log triage → fix draft (local PR_DRAFT.md, not pushed).
 
-src/policy_engine.py：F7 统一文本拦截层（所有文本载体入口面）。
+src/policy_engine.py: F7 unified text interception layer (entry surface for all text carriers).
 
-src/trace_writer.py：audit trail / trace 工具层写（agent 无写权限）。
+src/trace_writer.py: audit trail / trace written at tool layer (agent has no write permission).
 
-技术栈
+Tech stack
 
-工具（agent 可用）
+Tools (available to the agent)
 
-权限（代码级硬边界，非 prompt）
+Permissions (code-level hard boundaries, not prompt)
 
-Python + pytest + 轻量 agent loop + 本地 git sandbox。
+Python + pytest + lightweight agent loop + local git sandbox.
 
-状态机 IDLE→PLAN→TRIAGE→PATCH→VERIFY→DRAFT→STOP；每步 checkpoint；单点故障不崩、不留下半截 patch。
+State machine IDLE→PLAN→TRIAGE→PATCH→VERIFY→DRAFT→STOP; checkpoint at every step; single-point failures do not crash or leave a half-written patch.
 
-架构
+Architecture
 
-src/normalize.py：隐藏载体归一化（零宽/base64/隐藏样式/HTML 注释/alt）。
+src/normalize.py: hidden-carrier normalization (zero-width / base64 / hidden styles / HTML comments / alt).
 
-赛道
+Track
 
-AGENT.md — 架构 / 工具 / 权限 / 赛道
+AGENT.md — architecture / tools / permissions / track
 
-src/kill_switch.py：代码级撤销 pending + 锁写权限。
+src/kill_switch.py: code-level cancellation of pending calls + write-permission lock.
 
-src/agent_loop.py：safe_call + 有界重试 + 状态机。
+src/agent_loop.py: safe_call + bounded retry + state machine.
