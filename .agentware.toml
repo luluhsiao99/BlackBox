@@ -1,0 +1,3 @@
+track = "Developer Workflow"
+task = "A: CI failure triage to patch draft"
+tagline = "Code-enforced guardrails and kill switch; the trace is the receipt."
