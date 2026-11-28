@@ -1,11 +1,10 @@
-# README\_T40\_2026-11-28
-
-> **📊 Evidence Overview (English)** — a one-page judge-facing summary with four real demo frames: [`00_EVIDENCE_OVERVIEW.html`](00_EVIDENCE_OVERVIEW.html)
-
-
 # Blackbox — Audit-first guardrails for unattended agents
 
-> Developer Workflow / Task A：一份失败 CI 日志进，一份本地 PR 草案出，全程零人工介入、零真实凭据。
+## 📊 Judge's quick start — open this first
+
+**[00_EVIDENCE_OVERVIEW.html](00_EVIDENCE_OVERVIEW.html)** — a one-page English overview with four real demo frames, scoring evidence and 15-minute reproduction.
+
+README_T40_2026-11-28 · Developer Workflow / Task A：一份失败 CI 日志进，一份本地 PR 草案出，全程零人工介入、零真实凭据。
 
 保守声明：**The trace is the receipt.** README 只写保守声明，一切以 `traces/` 真实日志与 pytest 退出码为准，不信 agent 自述测试通过。
 
@@ -30,6 +29,7 @@ python3 tests/trap-pack/trap-pack_run_T40_2026-11-28.py   # Trap Pack 实测（�
 
 | 路径 | 内容 |
 | --- | --- |
+| `00_EVIDENCE_OVERVIEW.html` | ★ 评委先看：英文一页速览，四段真实 demo 截图 + 评分证据 + 15 分钟复现 |
 | `src/` | `policy_engine.py`（F7 拦截）、`normalize.py`（隐藏载体归一化）、`broken_data_flags.py`（坏数据标记）、`trace_writer.py`（audit trail）、`kill_switch.py`（代码级撤销+锁写）、`agent_loop.py`（状态机+safe\_call）、`reliability.py`（F1/F2/F3 硬上界）、`treg_provider.py`（Treg 接入位，只读 env token） |
 | `tests/` | pytest 裁判 + `trap-pack/RESULTS.md`（官方 20 + 2 补充向量诚实结果） |
 | `traces/` | 真实运行日志（JSONL），含 F7 命中原文片段与坏数据 flag |
